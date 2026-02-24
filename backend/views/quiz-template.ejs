@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= quiz.quizName %></title>
+    <style>
+        body {
+            background-color: #041325;
+            margin: 0;
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding-top: 180px;
+        }
+
+        .actualformat {
+            background-color: #fff;
+            margin: 0 auto;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            width: 800px;
+            text-align: center;
+        }
+
+        h1 {
+            margin-top: 0;
+        }
+
+        .question-container {
+            display: none;
+        }
+
+        .question-container.active {
+            display: block;
+        }
+
+        button {
+            padding: 10px 20px;
+            background-color: #007bff;
+            color: #fff;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        #timer {
+            font-size: 18px;
+            margin-bottom: 15px;
+            display: none;
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+
+</head>
+<body>
+
+    <div class="actualformat">
+        <h1><%= quiz.quizName %></h1>
+
+        <form id="quiz-form">
+            <% if (quiz.message === "Q&A quiz created successfully") { %>
+                <% quiz.questions.forEach(function(question, index) { %>
+                    <div class="question-container" id="question-<%= index %>">
+                        <h3><%= question.questionText %></h3>
+                        <div id="timer-<%= index %>"></div> 
+
+                        <input type="hidden" name="correct-answer-<%= index %>" value="<%= (question.answers.find(answer => answer.isCorrect) || { text: '' }).text %>">
+
+                        <% question.answers.forEach(function(answer) { %>
+                            <div>
+                                <input type="radio" name="question-<%= index %>" value="<%= answer.text %>">
+                                <label>
+                                    <% if (quiz.optionType === 'Text') { %>
+                                        <p><%= answer.text %></p>
+                                    <% } %>
+                                    <% if (quiz.optionType === 'Image') { %>
+                                        <img src="<%= answer.imageUrl %>" alt="Option Image" style="max-width: 100%; height: auto;">
+                                    <% } %>
+                                    <% if (quiz.optionType === 'Text and Image') { %>
+                                        <p><%= answer.text %></p>
+                                        <img src="<%= answer.imageUrl %>" alt="Option Image" style="max-width: 100%; height: auto;">
+                                    <% } %>
+                                </label>
+                            </div>
+                        <% }); %>
+                    </div>
+                <% }); %>
+            <% } else if (quiz.message === 'Poll created successfully') { %>
+                <% quiz.questions.forEach(function(question, index) { %>
+                    <div class="question-container" id="question-<%= index %>">
+                        <h3><%= question.text %></h3>
+
+                        <% question.options.forEach(function(option) { %>
+                            <div>
+                                <input type="radio" name="question-<%= index %>" value="<%= option.text %>">
+                                <label>
+                                    <% if (quiz.optionType === 'Text') { %>
+                                        <p><%= option.text %></p>
+                                    <% } %>
+                                    <% if (quiz.optionType === 'Image') { %>
+                                        <img src="<%= option.imageUrl %>" alt="Option Image" style="max-width: 100%; height: auto;">
+                                    <% } %>
+                                    <% if (quiz.optionType === 'Text and Image') { %>
+                                        <p><%= option.text %></p>
+                                        <img src="<%= option.imageUrl %>" alt="Option Image" style="max-width: 100%; height: auto;">
+                                    <% } %>
+                                </label>
+                            </div>
+                        <% }); %>
+                    </div>
+                <% }); %>
+            <% } %>
+
+            <button type="button" id="prev-btn" onclick="navigateQuestion(-1)" style="display:none;">Previous</button>
+            <button type="button" id="next-btn" onclick="navigateQuestion(1)">Next</button>
+            <button type="submit" id="submit-btn" style="display:none;">Submit</button>
+        </form>
+    </div>
+
+    <script>
+        const quiz = <%- JSON.stringify(quiz) %>;
+        let currentQuestion = 0;
+        const totalQuestions = <%= quiz.questions.length %>;
+        let timerInterval;
+    
+        function startTimer(duration, index) {
+            let timeRemaining = duration;
+            const timerElement = document.getElementById(`timer-${index}`);
+            timerElement.style.display = 'block';
+            timerElement.innerText = `Time Remaining: ${timeRemaining} seconds`;
+    
+            timerInterval = setInterval(() => {
+                timeRemaining--;
+                timerElement.innerText = `Time Remaining: ${timeRemaining} seconds`;
+    
+                if (timeRemaining <= 0) {
+                    clearInterval(timerInterval);
+    
+                    if (currentQuestion + 1 >= totalQuestions) {
+                        const formElement = document.getElementById('quiz-form');
+                        if (formElement) {
+                            formElement.submit();
+                        }
+                    } else {
+                        navigateQuestion(1);
+                    }
+                }
+            }, 1000);
+        }
+    
+        function showQuestion(index) {
+            clearInterval(timerInterval);
+    
+            document.querySelectorAll('.question-container').forEach(function (element, i) {
+                element.classList.remove('active');
+                if (i === index) {
+                    element.classList.add('active');
+                }
+            });
+    
+            document.getElementById('prev-btn').style.display = index > 0 ? 'inline-block' : 'none';
+            document.getElementById('next-btn').style.display = index < totalQuestions - 1 ? 'inline-block' : 'none';
+            document.getElementById('submit-btn').style.display = index === totalQuestions - 1 ? 'inline-block' : 'none';
+    
+            const question = quiz.questions[index];
+    
+            if (quiz.message === "Q&A quiz created successfully" && (question.timer === "5 sec" || question.timer === "10 sec")) {
+                const duration = parseInt(question.timer.split(" ")[0]);
+                startTimer(duration, index);
+            } else {
+                clearInterval(timerInterval);
+            }
+        }
+    
+        function navigateQuestion(direction) {
+            currentQuestion += direction;
+    
+            if (currentQuestion >= totalQuestions) {
+                const formElement = document.getElementById('quiz-form');
+                if (formElement) {
+                    formElement.submit();
+                }
+            } else {
+                showQuestion(currentQuestion);
+            }
+        }
+    
+        document.getElementById('quiz-form').addEventListener('submit', function (event) {
+            event.preventDefault();
+    
+            let results = [];
+            let score = 0;
+    
+            for (let i = 0; i < totalQuestions; i++) {
+                const selectedOption = document.querySelector(`input[name="question-${i}"]:checked`);
+                const correctAnswer = document.querySelector(`input[name="correct-answer-${i}"]`)?.value;
+    
+                let response = {
+                    question: document.querySelector(`#question-${i} h3`).innerText,
+                    answer: selectedOption ? selectedOption.value : "No answer selected"
+                };
+    
+                if (quiz.message === "Q&A quiz created successfully") {
+                    response.correctAnswer = correctAnswer;
+                    response.isCorrect = selectedOption ? selectedOption.value === correctAnswer : false;
+    
+                    if (response.isCorrect) {
+                        score++;
+                    }
+                }
+    
+                results.push(response);
+            }
+    
+            console.log("Quiz Message:", quiz.message);
+            console.log("Quiz Name:", quiz.quizName);
+    
+            const dataToSend = {
+                quizMessage: quiz.message,
+                quizName: quiz.quizName,
+                userResponses: results
+            };
+    
+            if (quiz.message === "Q&A quiz created successfully") {
+                console.log("User Score:", score + " / " + totalQuestions);
+                dataToSend.userScore = score;
+            }
+    
+            console.log("User Responses:", results);
+    
+            // Sending the data to the backend API using Axios
+            axios.post('/api/quiz', dataToSend)
+                .then(response => {
+                    console.log('Success:', response.data);
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                });
+    
+            const resultContainer = document.createElement('div');
+            if (quiz.message === "Q&A quiz created successfully") {
+                resultContainer.innerHTML = `<h2>Quiz Results</h2><h3>Score: ${score} / ${totalQuestions}</h3>`;
+            } else if (quiz.message === 'Poll created successfully') {
+                resultContainer.innerHTML = `<h2>Thank you for participating in the poll!</h2>`;
+            }
+            document.querySelector('.actualformat').innerHTML = '';
+            document.querySelector('.actualformat').appendChild(resultContainer);
+        });
+    
+        showQuestion(0);
+    </script>
+    
+
+</body>
+</html>
